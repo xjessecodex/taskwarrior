@@ -37,6 +37,7 @@
             gcc
             pkgs.rust-bin.stable.latest.default
             pkg-config
+            bear
           ];
 
           # Libraries linked into your binary

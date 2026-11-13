@@ -11,3 +11,4 @@ tutorials
 .prove
 /target/
 /.idea/
+compile_commands.json
