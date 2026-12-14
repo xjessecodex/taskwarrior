@@ -27,6 +27,7 @@
 #include <cmake.h>
 // cmake.h include header must come first
 
+#include <ColBlocks.h>
 #include <ColDepends.h>
 #include <ColDescription.h>
 #include <ColDue.h>
@@ -80,6 +81,8 @@ Column* Column::factory(const std::string& name, const std::string& report) {
   Column* c;
   if (column_name == "depends")
     c = new ColumnDepends();
+  else if (column_name == "blocks")
+    c = new ColumnBlocks();
   else if (column_name == "description")
     c = new ColumnDescription();
   else if (column_name == "due")
@@ -143,6 +146,8 @@ void Column::factory(std::map<std::string, Column*>& all) {
   Column* c;
 
   c = new ColumnDepends();
+  all[c->_name] = c;
+  c = new ColumnBlocks();
   all[c->_name] = c;
   c = new ColumnDescription();
   all[c->_name] = c;

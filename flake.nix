@@ -38,6 +38,7 @@
             pkgs.rust-bin.stable.latest.default
             pkg-config
             bear
+            gdb
           ];
 
           # Libraries linked into your binary
