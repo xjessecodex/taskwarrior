@@ -130,6 +130,7 @@ std::string configurationDefaults =
     "active.indicator=*                             # What to show as an active task indicator\n"
     "tag.indicator=+                                # What to show as a tag indicator\n"
     "dependency.indicator=D                         # What to show as a dependency indicator\n"
+    "blocking.indicator=D                         # What to show as a blocking indicator\n"
     "recurrence.indicator=R                         # What to show as a task recurrence indicator\n"
     "recurrence.limit=1                             # Number of future recurring pending tasks\n"
     "regex=1                                        # Assume all search/filter strings are "

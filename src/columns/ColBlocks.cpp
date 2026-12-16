@@ -44,7 +44,7 @@ ColumnBlocks::ColumnBlocks() {
   _style = "list";
   _label = STRING_COLUMN_LABEL_BLOCK;
   _styles = {"list", "count", "indicator"};
-  _examples = {"1 2 10", "[3]", Context::getContext().config.get("dependency.indicator")};
+  _examples = {"1 2 10", "[3]", Context::getContext().config.get("blocking.indicator")};
 
   _hyphenate = false;
 }
@@ -56,9 +56,9 @@ void ColumnBlocks::setStyle(const std::string& value) {
   Column::setStyle(value);
 
   if (_style == "indicator" && _label == STRING_COLUMN_LABEL_BLOCK)
-    _label = _label.substr(0, Context::getContext().config.get("dependency.indicator").length());
+    _label = _label.substr(0, Context::getContext().config.get("blocking.indicator").length());
   else if (_style == "count" && _label == STRING_COLUMN_LABEL_BLOCK)
-    _label = "Dep";
+    _label = "Block";
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -69,7 +69,7 @@ void ColumnBlocks::measure(Task& task, unsigned int& minimum, unsigned int& maxi
 
   if (deptasks.size() > 0) {
     if (_style == "indicator") {
-      minimum = maximum = utf8_width(Context::getContext().config.get("dependency.indicator"));
+      minimum = maximum = utf8_width(Context::getContext().config.get("blocking.indicator"));
     }
 
     else if (_style == "count") {
@@ -97,22 +97,23 @@ void ColumnBlocks::measure(Task& task, unsigned int& minimum, unsigned int& maxi
 
 ////////////////////////////////////////////////////////////////////////////////
 void ColumnBlocks::render(std::vector<std::string>& lines, Task& task, int width, Color& color) {
-  auto deptasks = task.getDependencyTasks();
+  auto blocktasks = task.getBlocksTasks();
 
-  if (deptasks.size() > 0) {
+  if (blocktasks.size() > 0) {
     if (_style == "indicator") {
       renderStringRight(lines, width, color,
-                        Context::getContext().config.get("dependency.indicator"));
+                        Context::getContext().config.get("blocking.indicator"));
     }
 
     else if (_style == "count") {
-      renderStringRight(lines, width, color, '[' + format(static_cast<int>(deptasks.size())) + ']');
+      renderStringRight(lines, width, color,
+                        '[' + format(static_cast<int>(blocktasks.size())) + ']');
     }
 
     else if (_style == "default" || _style == "list") {
       std::vector<int> blocking_ids;
-      blocking_ids.reserve(deptasks.size());
-      for (const auto& t : deptasks) blocking_ids.push_back(t.id);
+      blocking_ids.reserve(blocktasks.size());
+      for (const auto& t : blocktasks) blocking_ids.push_back(t.id);
 
       auto combined = join(" ", blocking_ids);
 
@@ -143,12 +144,15 @@ void ColumnBlocks::modify(Task& task, const std::string& value) {
       Task loaded_task;
       if (!Context::getContext().tdb2.get(dep, loaded_task))
         throw format("Block could not be set - task with UUID '{1}' does not exist.", dep);
-      if (removal)
+      if (removal) {
+        task.removeBlocks(loaded_task.get("uuid"));
         loaded_task.removeDependency(task.get("uuid"));
-      else
+      } else {
+        task.addBlocks(loaded_task.get("uuid"));
         loaded_task.addDependency(task.get("uuid"));
-
+      }
     }
+
     // ID range
     else if (dep.find('-') != std::string::npos &&
              extractLongInteger(dep.substr(0, hyphen), lower) &&
@@ -156,25 +160,36 @@ void ColumnBlocks::modify(Task& task, const std::string& value) {
       for (long i = lower; i <= upper; i++) {
         Task loaded_task;
         for (const Task& t : Context::getContext().tdb2.pending_tasks())
-          if (t.id == i) loaded_task = t;
-        if (removal)
+          if (t.id == i) {
+            loaded_task = t;
+            break;
+          }
+        if (removal) {
+          task.removeBlocks(loaded_task.get("uuid"));
           loaded_task.removeDependency(task.get("uuid"));
-        else
+        } else {
+          task.addBlocks(loaded_task.get("uuid"));
           loaded_task.addDependency(task.get("uuid"));
+        }
       }
     }
     // Simple ID
     else if (extractLongInteger(dep, lower)) {
       Task loaded_task;
       for (const Task& t : Context::getContext().tdb2.pending_tasks())
-        if (t.id == lower) loaded_task = t;
-      if (removal)
+        if (t.id == lower) {
+          loaded_task = t;
+          break;
+        }
+      if (removal) {
+        task.removeBlocks(loaded_task.get("uuid"));
         loaded_task.removeDependency(task.get("uuid"));
-      else
+      } else {
+        task.addBlocks(loaded_task.get("uuid"));
         loaded_task.addDependency(task.get("uuid"));
-      Context::getContext().tdb2.modify(loaded_task);
+      }
     } else
-      throw format("Invalid dependency value: '{1}'", dep);
+      throw format("Invalid blocking value: '{1}'", dep);
   }
 }
 

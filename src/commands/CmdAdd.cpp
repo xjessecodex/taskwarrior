@@ -32,6 +32,8 @@
 #include <feedback.h>
 #include <format.h>
 
+#include "util.h"
+
 ////////////////////////////////////////////////////////////////////////////////
 CmdAdd::CmdAdd() {
   _keyword = "add";
@@ -52,6 +54,9 @@ CmdAdd::CmdAdd() {
 int CmdAdd::execute(std::string& output) {
   // Apply the command line modifications to the new task.
   Task task;
+
+  // Set UUID (required for blocks modifier and blocks column)
+  task.set("uuid", uuid());
 
   // the task is empty, but DOM references can refer to earlier parts of the
   // command line, e.g., `task add due:20110101 wait:due`.

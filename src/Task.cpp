@@ -1013,6 +1013,50 @@ void Task::addDependency(const std::string& uuid) {
 }
 
 #ifdef PRODUCT_TASKWARRIOR
+
+////////////////////////////////////////////////////////////////////////////////
+void Task::addBlocks(int depid) {
+  // Check that id is resolvable.
+  std::string uuid = Context::getContext().tdb2.uuid(depid);
+  if (uuid == "") throw format("Could not create a block on task {1} - not found.", depid);
+
+  // the addDependency(&std::string) overload will check this, too, but here we
+  // can give an more natural error message containing the id the user
+  // provided.
+  if (hasBlocks(uuid)) {
+    Context::getContext().footnote(format("Task {1} already blocks task {2}.", id, depid));
+    return;
+  }
+
+  addBlocks(uuid);
+}
+#endif
+
+////////////////////////////////////////////////////////////////////////////////
+void Task::addBlocks(const std::string& uuid) {
+  if (uuid == get("uuid")) throw std::string("A task cannot block itself.");
+
+  if (hasDependency(uuid)) {
+#ifdef PRODUCT_TASKWARRIOR
+    Context::getContext().footnote(format("Task {1} already blocks task {2}.", get("uuid"), uuid));
+#endif
+    return;
+  }
+
+  // Store the dependency.
+  set(block2Attr(uuid), "x");
+
+  // Prevent circular dependencies.
+#ifdef PRODUCT_TASKWARRIOR
+  if (dependencyIsCircular(*this))
+    throw std::string("Circular dependency detected and disallowed.");
+#endif
+
+  recalc_urgency = true;
+  fixDependsAttribute();
+}
+
+#ifdef PRODUCT_TASKWARRIOR
 ////////////////////////////////////////////////////////////////////////////////
 void Task::removeDependency(int id) {
   std::string uuid = Context::getContext().tdb2.uuid(id);
@@ -1027,10 +1071,55 @@ void Task::removeDependency(int id) {
 ////////////////////////////////////////////////////////////////////////////////
 void Task::removeDependency(const std::string& uuid) {
   auto depattr = dep2Attr(uuid);
+
   if (has(depattr))
     remove(depattr);
   else
     throw format("Could not delete a dependency on task {1} - not found.", uuid);
+
+  // Remove target blocks attribute
+  Task target;
+  if (!Context::getContext().tdb2.get(uuid, target))
+    throw std::string("Could not remove blocks attribute -- dependency UUID does not exist");
+  auto blockattr = block2Attr(get("uuid"));
+  if (target.has(blockattr))
+    target.remove(block2Attr(get("uuid")));
+  else
+    throw format("Could not delete a block on task {1} - not found.", get("uuid"));
+
+  recalc_urgency = true;
+  fixDependsAttribute();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+void Task::removeBlocks(int id) {
+  std::string uuid = Context::getContext().tdb2.uuid(id);
+
+  // The removeDependency(std::string&) method will check this too, but here we
+  // can give a more natural error message containing the id provided by the user
+  if (uuid == "" || !has(dep2Attr(uuid)))
+    throw format("Could not delete a dependency on task {1} - not found.", id);
+  removeDependency(uuid);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+void Task::removeBlocks(const std::string& uuid) {
+  auto depattr = dep2Attr(uuid);
+
+  if (has(depattr))
+    remove(depattr);
+  else
+    throw format("Could not delete a dependency on task {1} - not found.", uuid);
+
+  // Remove target blocks attribute
+  Task target;
+  if (!Context::getContext().tdb2.get(uuid, target))
+    throw std::string("Could not remove blocks attribute -- dependency UUID does not exist");
+  auto blockattr = block2Attr(get("uuid"));
+  if (target.has(blockattr))
+    target.remove(block2Attr(get("uuid")));
+  else
+    throw format("Could not delete a block on task {1} - not found.", get("uuid"));
 
   recalc_urgency = true;
   fixDependsAttribute();
@@ -1039,6 +1128,12 @@ void Task::removeDependency(const std::string& uuid) {
 ////////////////////////////////////////////////////////////////////////////////
 bool Task::hasDependency(const std::string& uuid) const {
   auto depattr = dep2Attr(uuid);
+  return has(depattr);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+bool Task::hasBlocks(const std::string& uuid) const {
+  auto depattr = block2Attr(uuid);
   return has(depattr);
 }
 
@@ -1066,6 +1161,17 @@ std::vector<std::string> Task::getDependencyUUIDs() const {
   return uuids;
 }
 
+std::vector<std::string> Task::getBlocksUUIDs() const {
+  std::vector<std::string> uuids;
+  for (auto& attr : all()) {
+    if (!isBlockAttr(attr)) continue;
+    auto dep = attr2Dep(attr);
+    uuids.push_back(dep);
+  }
+
+  return uuids;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 std::vector<Task> Task::getDependencyTasks() const {
   auto uuids = getDependencyUUIDs();
@@ -1084,7 +1190,7 @@ std::vector<Task> Task::getDependencyTasks() const {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-std::vector<Task> Task::getBlockedTasks() const {
+std::vector<Task> Task::getBlocksTasks() const {
   auto uuid = get("uuid");
 
   std::vector<Task> blocked;
@@ -1275,8 +1381,22 @@ void Task::fixDependsAttribute() {
   }
 }
 
+void Task::fixBlocksAttribute() {
+  // Fix up the old `depends` attribute to match the `dep_..` attributes (or
+  // remove it if there are no deps)
+  auto blocks = getDependencyUUIDs();
+  if (blocks.size() > 0) {
+    set("blocks", join(",", blocks));
+  } else {
+    remove("blocks");
+  }
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 bool Task::isDepAttr(const std::string& attr) { return attr.compare(0, 4, "dep_") == 0; }
+///
+////////////////////////////////////////////////////////////////////////////////
+bool Task::isBlockAttr(const std::string& attr) { return attr.compare(0, 6, "block_") == 0; }
 
 ////////////////////////////////////////////////////////////////////////////////
 std::string Task::dep2Attr(const std::string& tag) {
@@ -1286,11 +1406,22 @@ std::string Task::dep2Attr(const std::string& tag) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+std::string Task::block2Attr(const std::string& tag) {
+  std::stringstream tag_attr;
+  tag_attr << "block_" << tag;
+  return tag_attr.str();
+}
+
+////////////////////////////////////////////////////////////////////////////////
 std::string Task::attr2Dep(const std::string& attr) {
   assert(isDepAttr(attr));
   return attr.substr(4);
 }
 
+std::string Task::attr2Block(const std::string& attr) {
+  assert(isBlockAttr(attr));
+  return attr.substr(6);
+}
 ////////////////////////////////////////////////////////////////////////////////
 bool Task::isAnnotationAttr(const std::string& attr) {
   return attr.compare(0, 11, "annotation_") == 0;
@@ -1997,9 +2128,10 @@ void Task::modify(modType type, bool text_required /* = false */) {
             throw format("The '{1}' attribute does not allow a value of '{2}'.", name, value);
 
           // Delegate modification to the column object or their base classes.
-          if (name == "depends" || name == "tags" || name == "recur" || column->type() == "date" ||
-              column->type() == "duration" || column->type() == "numeric" ||
-              column->type() == "string" || column->type() == "uuid") {
+          if (name == "blocks" || name == "depends" || name == "tags" || name == "recur" ||
+              column->type() == "date" || column->type() == "duration" ||
+              column->type() == "numeric" || column->type() == "string" ||
+              column->type() == "uuid") {
             column->modify(*this, value);
             mods = true;
           }

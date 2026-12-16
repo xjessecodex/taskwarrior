@@ -120,6 +120,7 @@ class Task {
 
   static bool isTagAttr(const std::string&);
   static bool isDepAttr(const std::string&);
+  static bool isBlockAttr(const std::string&);
   static bool isAnnotationAttr(const std::string&);
 #endif
   bool is_waiting() const;
@@ -153,8 +154,14 @@ class Task {
   void removeDependency(int);
   void removeDependency(const std::string&);
   bool hasDependency(const std::string&) const;
+  void addBlocks(int);
+  void addBlocks(const std::string&);
+  void removeBlocks(int);
+  void removeBlocks(const std::string&);
+  bool hasBlocks(const std::string&) const;
   std::vector<int> getDependencyIDs() const;
   std::vector<std::string> getDependencyUUIDs() const;
+  std::vector<std::string> getBlocksUUIDs() const;
   std::vector<Task> getBlockedTasks() const;
   std::vector<Task> getDependencyTasks() const;
 
@@ -167,6 +174,9 @@ class Task {
   static std::string attr2Tag(const std::string&);
   static std::string dep2Attr(const std::string&);
   static std::string attr2Dep(const std::string&);
+
+  static std::string block2Attr(const std::string&);
+  static std::string attr2Block(const std::string&);
 
   void validate_add();
   void validate(bool applyDefault = true);
@@ -191,6 +201,7 @@ class Task {
   const std::string encode(const std::string&) const;
   const std::string decode(const std::string&) const;
   void fixDependsAttribute();
+  void fixBlocksAttribute();
   void fixTagsAttribute();
 
  protected:
