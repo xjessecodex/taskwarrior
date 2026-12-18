@@ -35,6 +35,7 @@
 
 #define STRING_DEPEND_BLOCKED "Task {1} is blocked by:"
 bool dependencyIsCircular(const Task& task);
+bool blocksIsCircular(const Task& task);
 void dependencyChainOnComplete(Task& task);
 void dependencyChainOnStart(Task& task);
 

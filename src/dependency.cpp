@@ -78,6 +78,46 @@ bool dependencyIsCircular(const Task& task) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// Returns true if the supplied task adds a cycle to the dependency chain.
+// Only dependencies within the pending task cache are traversed.
+bool blocksIsCircular(const Task& task) {
+  // A new task has no UUID assigned yet, and therefore cannot be part of any
+  // dependency chain.
+  if (!task.has("uuid")) return false;
+
+  const auto& task_uuid = task.get_ref("uuid");
+  auto& tdb2 = Context::getContext().tdb2;
+
+  std::unordered_set<std::string> visited{task_uuid};
+  std::vector<std::string> stack;
+
+  // We start with the current task, as it may contain changes which are not
+  // cached.
+  for (const auto& block : task.getBlocksUUIDs()) {
+    if (block == task_uuid) return true;
+    if (visited.insert(block).second) stack.push_back(block);
+  }
+
+  while (!stack.empty()) {
+    std::string block_uuid = std::move(stack.back());
+    stack.pop_back();
+
+    // Dependencies outside the pending task cache terminate the traversal.
+    // We do not load the full database.
+    auto* block_task = tdb2.find_pending(block_uuid);
+    if (!block_task) continue;
+
+    // Marks UUIDs so each dependency is only checked once.
+    for (const auto& block : block_task->getDependencyUUIDs()) {
+      if (block == task_uuid) return true;
+      if (visited.insert(block).second) stack.push_back(block);
+    }
+  }
+
+  return false;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // Determine whether a dependency chain is being broken, assuming that 'task' is
 // either completed or deleted.
 //

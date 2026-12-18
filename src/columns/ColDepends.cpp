@@ -140,42 +140,56 @@ void ColumnDepends::modify(Task& task, const std::string& value) {
 
     // UUID
     if (dep.length() >= 8 && std::regex_match(dep, valid_uuid)) {
-      // Full UUID, can be added directly
-      if (dep.length() == 36)
-        if (removal)
-          task.removeDependency(dep);
-        else
-          task.addDependency(dep);
-
-      // Short UUID, need to look up full form
-      else {
-        Task loaded_task;
-        if (Context::getContext().tdb2.get(dep, loaded_task))
-          if (removal)
-            task.removeDependency(loaded_task.get("uuid"));
-          else
-            task.addDependency(loaded_task.get("uuid"));
-        else
-          throw format("Dependency could not be set - task with UUID '{1}' does not exist.", dep);
+      Task loaded_task;
+      if (!Context::getContext().tdb2.get(dep, loaded_task))
+        throw format("Dependency could not be set - task with UUID '{1}' does not exist.", dep);
+      if (removal) {
+        task.removeDependency(loaded_task.get("uuid"));
+        loaded_task.removeBlocks(task.get("uuid"));
+      } else {
+        task.addDependency(loaded_task.get("uuid"));
+        loaded_task.addBlocks(task.get("uuid"));
       }
+      Context::getContext().tdb2.modify(loaded_task);
     }
     // ID range
     else if (dep.find('-') != std::string::npos &&
              extractLongInteger(dep.substr(0, hyphen), lower) &&
              extractLongInteger(dep.substr(hyphen + 1), upper)) {
-      for (long i = lower; i <= upper; i++)
-        if (removal)
+      for (long i = lower; i <= upper; i++) {
+        Task loaded_task;
+        for (const Task& t : Context::getContext().tdb2.pending_tasks())
+          if (t.id == i) {
+            loaded_task = t;
+            break;
+          }
+        if (removal) {
           task.removeDependency(i);
-        else
+          loaded_task.removeBlocks(task.get("uuid"));
+        } else {
           task.addDependency(i);
+          loaded_task.addBlocks(task.get("uuid"));
+        }
+        Context::getContext().tdb2.modify(loaded_task);
+      }
     }
     // Simple ID
-    else if (extractLongInteger(dep, lower))
-      if (removal)
+    else if (extractLongInteger(dep, lower)) {
+      Task loaded_task;
+      for (const Task& t : Context::getContext().tdb2.pending_tasks())
+        if (t.id == lower) {
+          loaded_task = t;
+          break;
+        }
+      if (removal) {
         task.removeDependency(lower);
-      else
+        loaded_task.removeBlocks(task.get("uuid"));
+      } else {
         task.addDependency(lower);
-    else
+        loaded_task.addBlocks(task.get("uuid"));
+      }
+      Context::getContext().tdb2.modify(loaded_task);
+    } else
       throw format("Invalid dependency value: '{1}'", dep);
   }
 }
